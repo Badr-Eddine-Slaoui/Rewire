@@ -2,7 +2,7 @@
 
 ## 🧠 Overview
 
-**Rewire** is an automated grading platform designed to replace traditional manual evaluation methods with a scalable, objective, and real-time system.
+**Rewire** is a proprietary automated grading platform prototype designed to support educators with structured, repeatable evaluation of project and algorithmic submissions. It combines a Laravel API, Nuxt interface, separate Go evaluation workers, and AI-assisted feedback. Human oversight remains important when interpreting grades.
 
 It evaluates:
 
@@ -10,7 +10,7 @@ It evaluates:
 * Algorithmic problem-solving skills
 * Student progression based on defined skill levels
 
-The platform integrates **DevOps, distributed systems, and AI-powered feedback** to deliver a complete evaluation experience.
+The platform integrates **DevOps, distributed systems, and AI-powered feedback**. This repository documents the implementation and intended infrastructure; operational reliability, grading fairness and isolation have not been independently validated.
 
 ---
 
@@ -38,9 +38,9 @@ Traditional evaluation methods rely heavily on manual correction, which is:
 * **Backend**: Laravel (Octane + FrankenPHP)
 * **Frontend**: Nuxt.js
 * **Reverse Proxy**: Caddy
-* **Database**: PostgreSQL (AWS RDS)
-* **Queue System**: Redis Pub/Sub (AWS ElastiCache)
-* **Compute**: AWS EC2 Instances
+* **Database**: PostgreSQL (AWS RDS in the intended cloud architecture)
+* **Event transport**: Redis Pub/Sub (AWS ElastiCache in the intended cloud architecture; not a durable queue)
+* **Compute**: AWS EC2 instances (deployment target)
 * **Containers**: Docker
 
 ---
@@ -80,7 +80,7 @@ Traditional evaluation methods rely heavily on manual correction, which is:
 
 * Processes problem submissions
 * Spins isolated containers per problem
-* Runs all test cases in parallel
+* Executes problem test cases sequentially in the reviewed worker implementation
 * Computes per-problem scores
 * Stores failed test cases
 * Cleans up containers after execution
@@ -178,7 +178,7 @@ After evaluation:
 3. Job published to Redis
 4. Worker:
 
-   * Runs all problems in parallel
+   * Iterates through the submitted problems
    * Executes all test cases
 5. Scores calculated
 6. Results stored
@@ -196,31 +196,86 @@ After evaluation:
    * Suggestions
 4. Final score calculated:
 
-   * < 7 → Failed
-   * ≥ 7 → Passed
+   * ≤ 7 → Invalid
+   * > 7 → Valid (current controller threshold; confirm grading policy)
 
 ---
 
+## Technology stack and architecture
+
+| Layer | Implemented technologies |
+|---|---|
+| Application API | Laravel 12, PHP 8.2+, Octane, FrankenPHP, Eloquent, JWT authentication |
+| Web interface | Nuxt 4, Vue 3, TypeScript, Pinia, Tailwind CSS, Markdown rendering |
+| Evaluation | Two Go 1.25.7 services, Docker SDK, Git repository evaluation and problem test harness |
+| Data and events | PostgreSQL 17, Redis Pub/Sub |
+| AI feedback | Gemini API via the Laravel Gemini package; OpenAI client also declared as a dependency |
+| Delivery | Docker Compose, Caddy, GitHub Actions, Docker Hub, blue-green release scripts |
+
+```text
+Student / Teacher / Admin → Nuxt interface → Laravel API → PostgreSQL
+                                              │
+                                           Redis events
+                                              │
+                         ┌────────────────────┴───────────────────┐
+                         │                                        │
+                      Go project worker                       Go problem worker
+                         │                                        │
+                   Container evaluation                    Container test cases
+                         └────────────── Results to API ──────────┘
+                                              │
+                                     Gemini feedback / email
+```
+
+## Repository map
+
+```text
+Rewire/
+├── backend/           # Laravel API, roles, models, migrations, AI feedback
+├── frontend/          # Nuxt user, teacher and admin experiences
+├── worker/            # Project-repository evaluation service
+├── problems_worker/   # Algorithmic problem evaluation service
+├── runners/           # Runner environment configuration
+├── caddy/             # Reverse proxy
+├── docs/              # Existing project documentation
+├── docker-compose.yml # Local service topology
+├── deploy.sh          # Release orchestration
+└── LICENSE            # Existing proprietary, view-only terms
+```
+
+For authorized review only: [project documentation](docs/Rewire_Documentation.md), [backend documentation](docs/Backend_Documentation.md), [frontend documentation](docs/Frontend_Documentation.md) and [API reference](docs/API_Documentation.md). No general installation, execution or redistribution permission is implied.
+
+## Engineering review priorities
+
+- Establish durable, retryable and idempotent evaluation delivery; Pub/Sub alone does not provide persistent job acknowledgements.
+- Validate failure cleanup, container lifecycle, runner resource limits and hostile-code containment in an isolated authorized test environment.
+- Confirm role- and object-level access control and internal service authentication before shared deployment.
+- Test grading boundaries, incomplete project results, duplicate completion events and AI feedback failures; keep grade calculation distinct from model-generated feedback.
+- Review data minimization and retention before sending student evaluation data to external AI services.
+- Add automated authorization, grading, worker, release and dependency-readiness tests. Verify staging rollback rather than claiming uninterrupted releases.
+
+Static review of selected Laravel controllers, API routes, dependency manifests, both Go worker source trees, Compose and deployment configuration. No execution, container launch, load test, security certification or external AI requests were performed. Security-sensitive findings should be handled privately by the owner.
+
 ## 🔒 Access & License
 
-This repository is **private and proprietary**.
+This software is **proprietary and subject to the existing view-only access terms**, regardless of repository visibility.
 
 * Access is granted strictly for **evaluation and review purposes**
 * No rights to use, copy, modify, or distribute the code are granted
 * All rights remain with the author
 
-See the `LICENSE` file for full legal terms.
+See the existing [LICENSE](LICENSE) file for full terms. The backend manifest contains a Laravel skeleton MIT declaration; it does not replace the project's proprietary license.
 
 ---
 
 ## 🧪 Key Features
 
 * ⚡ Automated repository evaluation
-* 🐳 Docker-based isolated execution
+* 🐳 Docker-based evaluation environments (isolation requires security validation)
 * 📊 Skill-based grading system
 * 🔄 Distributed job processing
 * 🧠 AI-generated feedback
-* 📈 Scalable architecture (AWS-based)
+* 📈 Cloud-oriented architecture (AWS deployment target; scalability not benchmarked)
 
 ---
 
